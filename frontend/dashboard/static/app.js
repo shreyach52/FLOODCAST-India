@@ -185,7 +185,7 @@ function renderStationExtras() {
   $("#stTitle").textContent = stName(st);
   $("#info").innerHTML = [
     ["River", st.river || "—"], ["State", st.state || "—"],
-    ["Location", st.lat != null ? `${st.lat.toFixed(4)}° N, ${st.lon.toFixed(4)}° E` : "—"],
+    ["Location", formatCoordinates(st.lat, st.lon)],
     ["Record", `${st.first_date} to ${st.last_date} (${fmt(st.n_obs, 0)} days)`],
     ["Latest observation", st.last_q != null ? `${fmt(st.last_q)} m³/s` : "—"],
     ["High-flow threshold", st.high != null ? `${fmt(st.high)} m³/s` : "Unavailable (too little history)"],
