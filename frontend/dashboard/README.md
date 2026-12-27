@@ -33,3 +33,18 @@ This saves what the model already predicted; it changes no modelling logic.
 ## Risk levels (indicative)
 High = latest observed discharge >= station's 95th percentile up to train_end (the backend's high-flow definition).
 Elevated = >= 90th percentile (configured, editable). Only stations reporting within `fresh_days` are classified.
+
+## Dashboard loading behavior
+
+Station observations are required. Forecast and weather requests can fail
+independently, in which case the dashboard shows the available observations
+and a notice for each unavailable section. Switching stations or pages discards
+outdated responses.
+
+Run the browser helper tests with Node.js:
+
+```sh
+node --test tests/test_station_loader.cjs tests/test_coordinates.cjs
+```
+
+Run the command from the repository root.

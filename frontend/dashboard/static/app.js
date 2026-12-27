@@ -66,12 +66,53 @@ function fillSelect() {
   });
 }
 let CUR = null; // {st, fc, wx}
+let stationRequest = 0;
+let routeRequest = 0;
 async function loadStation() {
   const sid = S.sid;
-  const [st, fc, wx] = await Promise.all([api(`station/${encodeURIComponent(sid)}?days=365`), api(`forecasts/${encodeURIComponent(sid)}`), api(`weather/${encodeURIComponent(sid)}`)]);
-  if (sid !== S.sid) return;
-  CUR = { st, fc, wx };
-  renderForecast(); renderWeather(); if ($("#info")) renderStationExtras();
+  const request = ++stationRequest;
+  CUR = null;
+  const message = $("#fmsg");
+  if (!message) return;
+  message.textContent = "Loading station data...";
+  for (const chart of Object.values(S.charts)) chart.destroy();
+  S.charts = {};
+  for (const id of ["cFc", "cHist"]) {
+    const canvas = document.getElementById(id);
+    if (canvas) canvas.style.visibility = "hidden";
+  }
+  for (const id of ["fmeta", "info", "fcCards", "fcNote"]) {
+    const element = document.getElementById(id);
+    if (element) element.textContent = "";
+  }
+  const weather = $("#wx");
+  if (weather) weather.textContent = "Loading weather data...";
+  if (!sid) {
+    message.textContent = "No stations available.";
+    return;
+  }
+  try {
+    const { st, fc, wx } = await loadStationParts(api, sid);
+    if (request !== stationRequest || sid !== S.sid || !message?.isConnected) return;
+    CUR = { st, fc, wx };
+    for (const id of ["cFc", "cHist"]) {
+      const canvas = document.getElementById(id);
+      if (canvas) canvas.style.visibility = "";
+    }
+    renderForecast();
+    renderWeather();
+    if ($("#info")) renderStationExtras();
+  } catch (error) {
+    if (request !== stationRequest || !message?.isConnected) return;
+    if (request !== stationRequest || !message?.isConnected) return;
+    if (weather?.isConnected) weather.textContent = "Weather data not loaded.";
+    message.textContent = "Could not load station data: " + error.message + " ";
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.textContent = "Retry";
+    retry.onclick = loadStation;
+    message.append(retry);
+  }
 }
 function renderForecast() {
   if (!CUR || !$("#cFc")) return;
@@ -219,8 +260,13 @@ async function pagePerf() {
     1 is perfect, 0 means no better than always predicting a station's average flow, and negative values are worse than that.
     Here it is the median over stations. RMSE and MAE are errors in m³/s (lower is better). Recall and precision are event-detection rates (shown as %), a different quantity again.</div>
     <div id="pBody"></div></section>`;
+  const body = $("#pBody");
   let m;
-  try { m = await api("metrics"); } catch (e) { $("#pBody").innerHTML = `<div class="msg err">${esc(e.message)}</div>`; return; }
+  try { m = await api("metrics"); } catch (e) {
+    if (body.isConnected) body.innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
+    return;
+  }
+  if (!body.isConnected) return;
   if (!m.available) { $("#pBody").innerHTML = `<div class="msg warn">Metrics unavailable: ${esc(m.reason)}</div>`; return; }
   const sel = $("#pSplit"); sel.value = S.perf.split;
   sel.onchange = () => { S.perf.split = sel.value; render(); };
@@ -251,11 +297,15 @@ async function pagePerf() {
 
 /* ---------- router ---------- */
 async function route() {
+  const request = ++routeRequest;
+  ++stationRequest;
   const h = location.hash.replace(/^#\/?/, "").split("/");
   document.querySelectorAll("nav a").forEach(a => a.classList.remove("on"));
   try {
     if (!S.summary) {
-      S.summary = await api("summary");
+      const summary = await api("summary");
+      if (request !== routeRequest) return;
+      S.summary = summary;
       const st = S.summary.stations;
       S.sid = (st.find(x => x.fresh) || st[0] || {}).id;
       $("#updated").innerHTML = `Latest observation: ${esc(S.summary.data_last_date)}<br>Data file updated: ${esc(S.summary.file_updated)}`;
@@ -266,6 +316,7 @@ async function route() {
       $("[data-nav=station]").classList.add("on"); await pageStation();
     } else { $("[data-nav=dash]").classList.add("on"); await pageDashboard(); }
   } catch (e) {
+    if (request !== routeRequest) return;
     $("#view").innerHTML = `<div class="msg err">Could not load data from the backend: ${esc(e.message)}. Is <code>python dashboard/server.py</code> running?</div>`;
   }
 }
